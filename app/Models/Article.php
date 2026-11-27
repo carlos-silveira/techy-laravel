@@ -238,6 +238,12 @@ class Article extends Model
             // but for now, we'll trigger it here. 
             // Note: In production with many users, this should be queued.
             
+            // Only dispatch background translations when an async queue driver is active.
+            // With QUEUE_CONNECTION=sync, running here blocks saves (sleep + external AI calls).
+            if (config('queue.default') === 'sync') {
+                return;
+            }
+
             $targetLocales = ['en', 'es', 'pt'];
             
             foreach ($targetLocales as $locale) {
@@ -250,8 +256,12 @@ class Article extends Model
                     continue;
                 }
 
-                // Dispatch to background queue
-                \App\Jobs\TranslateArticle::dispatch($article, $locale);
+                // Dispatch to background queue without letting translation errors break article saves
+                try {
+                    \App\Jobs\TranslateArticle::dispatch($article, $locale);
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning("Failed to dispatch translation for Article #{$article->id} ({$locale}): " . $e->getMessage());
+                }
             }
         });
     }

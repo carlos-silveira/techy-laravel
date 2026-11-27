@@ -19,4 +19,4 @@ Serves the historical feed (`/archive`).
 These are simple controllers for static or semi-static pages.
 - **`AboutController`**: Renders the `About.jsx` page.
 - **`ContactController`**: Handles form submissions from the public, typically validating the request and dispatching a Mailable.
-- **`PublicController`**: Often acts as a catch-all or utility for generic public views (like terms and conditions if not handled by a dedicated controller).
+- **`PublicController`**: Serves the homepage, article pages, archive, and static public views, applying stored translations for the active locale via `translateIfNecessary()`. Background translation jobs (`TranslateArticle`) are only dispatched when an async queue driver is configured (`QUEUE_CONNECTION !== 'sync'`) and are wrapped in error handling so translation or queue failures never break public pages with HTTP 500.

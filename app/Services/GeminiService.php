@@ -19,9 +19,8 @@ class GeminiService
      * If the primary model fails (429/quota/error), we cascade to the next.
      */
     private array $modelFallbackChain = [
-        'gemini-2.5-flash',
-        'gemini-2.5-flash-lite',
         'gemini-3.5-flash-lite',
+        'gemini-3.8-flash',
         'gemini-3.6-flash',
         'gemini-3.1-pro-preview',
     ];
@@ -1196,6 +1195,11 @@ Return ONLY a JSON object with the keys: \"title\" (you can keep the same or imp
             $jsonCandidate = substr($text, $firstBrace, $lastBrace - $firstBrace + 1);
             $decoded = json_decode($jsonCandidate, true);
             if (is_array($decoded)) return $decoded;
+
+            // 2b. Repair unescaped double quotes inside HTML tag attributes (e.g. <figure class="my-6">)
+            $repaired = $this->repairUnescapedHtmlQuotesInJson($jsonCandidate);
+            $decoded = json_decode($repaired, true);
+            if (is_array($decoded)) return $decoded;
         }
 
         // 3. Simple fallback for arrays: find first [ and last ]
@@ -1231,6 +1235,25 @@ Return ONLY a JSON object with the keys: \"title\" (you can keep the same or imp
 
         // If all decoding fails, throw an exception so the fallback chain can catch it
         throw new \RuntimeException("GeminiService: Failed to decode JSON. Raw response: " . $text);
+    }
+
+    /**
+     * Escape unescaped double quotes inside HTML tag attributes embedded in JSON strings
+     * (e.g. `<figure class="my-6">` -> `<figure class=\"my-6\">`).
+     */
+    private function repairUnescapedHtmlQuotesInJson(string $json): string
+    {
+        return (string) preg_replace_callback(
+            '/<[a-zA-Z][a-zA-Z0-9]*(?:\s+[^<>]*)?>/',
+            static function (array $matches): string {
+                return (string) preg_replace(
+                    '/(\s[a-zA-Z0-9_:-]+=)"([^"<>\\\\]*)"/',
+                    '$1\\"$2\\"',
+                    $matches[0]
+                );
+            },
+            $json
+        );
     }
 
     /**

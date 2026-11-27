@@ -21,6 +21,7 @@ Handles on-demand translation of the `title`, `summary`, and `content`.
 
 ## API Integration & Fallbacks
 
-- **OpenRouter Integration:** Due to rate limits, `GeminiService` routes traffic through OpenRouter.
-- **Fallback Chain:** If Gemini 2.0 fails or hits a 429, OpenRouter automatically cascades to secondary models (limited to 3 fallbacks to respect free-tier constraints).
+- **OpenRouter Integration:** Due to rate limits, `GeminiService` routes traffic through OpenRouter, falling back to Native Gemini (`gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.1-pro-preview`) and Groq when OpenRouter is unavailable.
+- **Fallback Chain:** If primary models fail or hit 402/429, `GeminiService` cascades through OpenRouter free models, then Native Gemini, then Groq.
+- **JSON HTML-Attribute Repair:** `extractJson()` automatically repairs unescaped double quotes inside HTML tag attributes (e.g., `<figure class="my-6">`) when AI models emit HTML inside JSON strings, preventing translation decode failures.
 - **Timeouts:** API calls have aggressive timeout bounds to prevent PHP worker exhaustion during API degraded states.

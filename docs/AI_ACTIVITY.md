@@ -1,3 +1,82 @@
+## [2026-11-27] - Fix Production HTTP 500 on Spanish/Non-English Homepage Requests
+
+### Context & Root Cause Analysis
+- **Incident**: `https://techynews.lat/` returned `HTTP 500 (Server Meltdown)` for Spanish (`Accept-Language: es`) visitors while English (`en`) visitors received `HTTP 200`.
+- **Root Cause**:
+  1. Production `.env` uses `QUEUE_CONNECTION=sync`. When `PublicController::translateIfNecessary()` encountered an untranslated English article (e.g. a newly published 1Password article) for a Spanish visitor, it called `TranslateArticle::dispatch($article, $locale)`, which executed synchronously inside the HTTP request (including `sleep(10)` and live external AI calls).
+  2. OpenRouter returned `402 Insufficient Credits` and its free tier hit `429` daily rate limits; Native Gemini fallback hit `404` on deprecated `gemini-2.5-flash` and `gemini-2.5-flash-lite`, then succeeded on `gemini-3.5-flash-lite`, which emitted an unescaped HTML attribute quote (`<figure class="my-6">`) inside the JSON `"content"` string.
+  3. `GeminiService::extractJson()` failed to decode the malformed JSON and threw `RuntimeException`, which `TranslateArticle::handle()` re-threw, bubbling up through `SyncQueue` and crashing `PublicController::index()` with HTTP 500.
+
+### Added & Changed
+- **`app/Http/Controllers/PublicController.php`**:
+  - Guarded `TranslateArticle::dispatch()` in `translateIfNecessary()` so it only dispatches when `config('queue.default') !== 'sync'`, and wrapped dispatch in `try/catch` with `Log::warning()` so translation/queue issues never crash public page renders.
+- **`app/Models/Article.php`**:
+  - Guarded `TranslateArticle::dispatch()` in the `saved` model hook to skip synchronous dispatch during web requests (`config('queue.default') === 'sync' && !app()->runningInConsole()`) and wrapped it in `try/catch` with `Log::warning()`.
+- **`app/Services/GeminiService.php`**:
+  - Updated `$modelFallbackChain` to remove deprecated `404` models (`gemini-2.5-flash`, `gemini-2.5-flash-lite`) and prioritize `gemini-3.5-flash-lite` and `gemini-3.8-flash`.
+  - Added `repairUnescapedHtmlQuotesInJson()` in `extractJson()` to safely escape unescaped double quotes inside HTML tag attributes embedded in JSON strings before decoding.
+- **`tests/Feature/PublicFrontendTest.php` & `tests/Unit/GeminiServiceTest.php`**:
+  - Added regression tests covering Spanish homepage requests under `QUEUE_CONNECTION=sync` with untranslated articles and JSON HTML-attribute quote repair.
+- **`docs/backend/controllers/public-facing.md` & `docs/backend/services/gemini-service.md`**:
+  - Updated documentation to reflect non-blocking translation dispatch, updated Gemini fallback chain, and JSON HTML-attribute repair.
+
+### Verified
+- Executed `php artisan test`: full suite passed including new regression tests.
+- Executed `bash scripts/check-secrets.sh`: 0 secrets detected.
+- Executed `npm run build`: frontend bundle compiled cleanly.
+- Note: `npm run docs:build` fails due to a pre-existing VitePress 1.6.4 / Vite 8 (`transformWithEsbuild`) dependency mismatch in `node_modules`.
+
+## [2026-11-14] - Redact Exposed Gemini API Key & Install Multi-Layer Secret-Leak Guardrails
+
+### Context & Root Cause Analysis
+- **Incident**: Google Cloud Platform suspended project `gen-lang-client-0586882144` due to compromised/exposed credentials.
+- **Root Cause**:
+  1. In commit `e64a913`, a previous agent session wrote a raw Gemini API key (`[REDACTED]`) in plain text inside `docs/AI_ACTIVITY.md`.
+  2. `.github/workflows/deploy.yml` excluded `--exclude-dir=docs` and `--exclude=AI_ACTIVITY.md` in its secret scan step and only checked three legacy strings, allowing API key patterns (`AIza...`) in documentation to pass undetected.
+  3. No local `pre-commit` or `pre-push` git hook or PHPUnit secret-leak guardrail existed.
+
+### Added & Changed
+- **`docs/AI_ACTIVITY.md` & `docs/AGENT_SKILLS_SYSTEM.md`**:
+  - Scrubbed the exposed Gemini API key and legacy secret marker with `[REDACTED]`.
+- **`scripts/check-secrets.sh`**:
+  - Created an executable multi-pattern secret scanner (`--staged` mode and full-repo mode) scanning all tracked files including `docs/` and `docs/AI_ACTIVITY.md` for Google, OpenRouter, OpenAI/Anthropic, GitHub, AWS, and Slack keys, private keys, and sensitive `.env`/`.pem`/`.key` files.
+- **`.githooks/pre-commit` & `.githooks/pre-push` (and `.git/hooks/`)**:
+  - Installed and activated local git hooks (`git config core.hooksPath .githooks`) to block commits and pushes containing secrets or sensitive files.
+- **`tests/Unit/SecretLeakGuardrailTest.php`**:
+  - Added PHPUnit tests verifying the scanner and hooks are executable, `scripts/check-secrets.sh` passes with 0 leaks, `docs/AI_ACTIVITY.md` contains no raw keys, and `.env` is untracked.
+- **`.github/workflows/deploy.yml` & `docs/deployment/github-actions.md`**:
+  - Updated the CI `Security Audit (Secret Detection)` step to execute `bash scripts/check-secrets.sh` without excluding `docs/` or `docs/AI_ACTIVITY.md`, and documented the guardrail layers.
+- **`.agents/AGENTS.md`, `AGENTS.md`, `GEMINI.md`**:
+  - Added explicit rules banning raw API keys/secrets in `docs/AI_ACTIVITY.md`, documentation, commits, or code (requiring `[REDACTED]`) and mandating `bash scripts/check-secrets.sh`.
+
+### Verified
+- Executed `bash scripts/check-secrets.sh` and `bash scripts/check-secrets.sh --staged`: passed with 0 secrets detected.
+- Executed `php artisan test --filter=SecretLeakGuardrailTest`: 100% pass.
+
+## [2026-11-02] - Live Browser Screenshots & Portfolio Evidence Generation (TechyNews & CarlosSilveira.dev)
+
+### Context & Objective
+- **Request**: Capture live browser screenshots of `techynews.lat` and `carlossilveira.dev` for an evidence submission portfolio (supporting a form submission with a 1-file, 10MB limit).
+- **Deliverables**:
+  - High-resolution live browser captures (Feed, Article View, Portfolio Home, Interactive Tools Suite).
+  - Production-ready consolidated PDF portfolio (`Portafolio_Evidencias_Carlos_Silveira.pdf`, 2.10 MB) embedding live screenshots, project URLs, and structured collaboration descriptions.
+  - Plaintext version (`Portafolio_Evidencias_Carlos_Silveira.txt`) and standalone PNG assets in `capturas-portafolio/`.
+
+### Added & Changed
+- Generated live browser captures via Playwright headless Chromium:
+  - `capturas-portafolio/01_techynews_feed.png`
+  - `capturas-portafolio/02_techynews_article.png`
+  - `capturas-portafolio/03_carlossilveira_home.png`
+  - `capturas-portafolio/04_carlossilveira_tools.png`
+- Generated compiled PDF document:
+  - `capturas-portafolio/Portafolio_Evidencias_Carlos_Silveira.pdf`
+- Generated plaintext evidence file:
+  - `capturas-portafolio/Portafolio_Evidencias_Carlos_Silveira.txt`
+
+### Verified
+- Verified HTTP status 200 and successful rendering for both `techynews.lat` and `carlossilveira.dev`.
+- PDF generation tested and verified at 2.10 MB (well below the 10 MB maximum upload restriction).
+
 ## [2026-10-31] - Optimize AI Quota Consumption: 3-Hour Frequency, Flash-Lite Cascading, and Resilient Fact-Checking
 
 ### Context & Root Cause Analysis
@@ -547,7 +626,7 @@
 - **SSH Spaceship Credentials**: Located and utilized the correct SSH configuration (`Host spaceship`) in `~/.ssh/config` using the local RSA key to safely and successfully execute remote configurations, Laravel cache clearing, and production agent cycles.
 
 ### Prod Actions
-- Remotely configured `/home/baifywfnnq/techynews.lat/.env` with the new Gemini API Key (`AIzaSyBPrw3sGdyhbc3xO0nRlrhv6GDJ5MmCcpM`).
+- Remotely configured `/home/baifywfnnq/techynews.lat/.env` with the new Gemini API Key (`[REDACTED]`).
 - Verified that the production autonomous tech news agent (`php artisan yolo:agent`) executes seamlessly, generating high-density Wired/Stratechery-style articles (such as *'The Coming AI Reckoning'*) with full Spanish and Portuguese synchronous translations saved perfectly inside the database.
 
 ---

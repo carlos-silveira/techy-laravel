@@ -313,9 +313,16 @@ class PublicController extends Controller
             });
         }
 
-        // No translation available yet (or invalid and cleared) — dispatch background job and return original.
-        // The rememberLocaleAware() method will cache this with a 30s TTL so it retries soon.
-        \App\Jobs\TranslateArticle::dispatch($article, $locale);
+        // No translation available yet (or invalid and cleared) — dispatch background job only when
+        // an async queue driver is active. With QUEUE_CONNECTION=sync, dispatching here blocks the
+        // HTTP request (sleep + external AI call) and can crash the page with HTTP 500 on AI errors.
+        if (config('queue.default') !== 'sync') {
+            try {
+                \App\Jobs\TranslateArticle::dispatch($article, $locale);
+            } catch (\Throwable $e) {
+                Log::warning("Failed to dispatch background translation for Article #{$article->id} ({$locale}): " . $e->getMessage());
+            }
+        }
 
         return $article;
     }

@@ -311,4 +311,34 @@ class GeminiServiceTest extends TestCase
         $this->assertEquals('Critical PHP Flaws Exploited in the Wild', $article['title']);
         $this->assertStringContainsString('<h2>Honeypots detect exploitation</h2>', $article['article_body']);
     }
+
+    public function test_it_repairs_unescaped_html_attribute_quotes_in_json_translation_response(): void
+    {
+        config(['services.gemini.api_key' => 'test-key']);
+
+        $malformedJson = <<<'JSON'
+{
+  "title": "1Password revela los detalles del incidente",
+  "summary": "Resumen de prueba sobre el incidente de seguridad.",
+  "content": "<p>Primer párrafo del artículo traducido con suficiente contenido.</p><figure class="my-6"><img src=\"https://example.com/img.jpg\" alt=\"Ilustración\" class=\"w-full\"></figure><p>Segundo párrafo.</p>"
+}
+JSON;
+
+        Http::fake([
+            'openrouter.ai/*' => Http::response([
+                'choices' => [['message' => ['content' => $malformedJson]]]
+            ], 200)
+        ]);
+
+        $service = new GeminiService();
+        $result = $service->translateArticle(
+            '1Password shares details about November security incident',
+            'Original summary',
+            '<p>Original content</p>',
+            'es'
+        );
+
+        $this->assertEquals('1Password revela los detalles del incidente', $result['title']);
+        $this->assertStringContainsString('<figure class="my-6">', $result['content']);
+    }
 }

@@ -103,4 +103,27 @@ class PublicFrontendTest extends TestCase
         $response = $this->get('/archive');
         $response->assertStatus(200);
     }
+
+    public function test_homepage_does_not_500_for_spanish_locale_when_queue_is_sync_and_article_untranslated()
+    {
+        config(['queue.default' => 'sync']);
+
+        Article::forceCreate([
+            'title' => 'Untranslated English Story',
+            'slug' => 'untranslated-english-story',
+            'content' => '<p>Full English article content for sync queue regression test.</p>',
+            'language' => 'en',
+            'status' => 'published',
+        ]);
+
+        // Swap back to a real sync queue driver (not Queue::fake()) so any synchronous dispatch would execute
+        $this->app->forgetInstance('queue');
+
+        $response = $this->withHeaders([
+            'Accept-Language' => 'es-MX,es;q=0.9',
+        ])->get('/');
+
+        $response->assertStatus(200);
+        $response->assertSee('Untranslated English Story');
+    }
 }
