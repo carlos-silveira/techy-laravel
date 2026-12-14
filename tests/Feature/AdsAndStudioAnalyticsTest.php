@@ -25,9 +25,8 @@ class AdsAndStudioAnalyticsTest extends TestCase
 
         $response->assertOk();
         $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
-        $response->assertSee('window.atOptions', false);
-        $response->assertSee('www.highrevenueformat.com', false);
-        $response->assertSee('5351e97c7fa92861020cea171d210f37', false);
+        $response->assertSee('atOptions = {', false);
+        $response->assertSee('https://www.highrevenueformat.com/5351e97c7fa92861020cea171d210f37/invoke.js', false);
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
 
         // Sponsor iframes must never pollute page_views

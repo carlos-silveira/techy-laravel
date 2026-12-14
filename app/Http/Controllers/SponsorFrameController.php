@@ -43,7 +43,7 @@ class SponsorFrameController extends Controller
     {
         $host = (string) config('services.adsterra.banner_host', 'www.highrevenueformat.com');
         $keyJson = json_encode($key, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-        $hostJson = json_encode($host, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        $src = htmlspecialchars("https://{$host}/{$key}/invoke.js", ENT_QUOTES, 'UTF-8');
 
         return <<<HTML
 <!DOCTYPE html>
@@ -58,21 +58,16 @@ class SponsorFrameController extends Controller
 </head>
 <body>
     <div class="ad-container" id="ad-root">
-        <script>
-            window.atOptions = {
-                key: {$keyJson},
-                format: 'iframe',
-                height: {$height},
-                width: {$width},
-                params: {}
+        <script type="text/javascript">
+            atOptions = {
+                'key' : {$keyJson},
+                'format' : 'iframe',
+                'height' : {$height},
+                'width' : {$width},
+                'params' : {}
             };
-            (function () {
-                var s = document.createElement('script');
-                s.type = 'text/javascript';
-                s.src = 'https://' + {$hostJson} + '/' + {$keyJson} + '/invoke.js';
-                document.getElementById('ad-root').appendChild(s);
-            })();
         </script>
+        <script type="text/javascript" src="{$src}"></script>
     </div>
 </body>
 </html>

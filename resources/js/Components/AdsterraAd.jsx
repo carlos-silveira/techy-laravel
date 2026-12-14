@@ -18,7 +18,6 @@ const AdsterraAd = ({ type = '300x250', className = '' }) => {
                 height={config.height}
                 frameBorder="0"
                 scrolling="no"
-                loading="lazy"
                 sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-forms allow-top-navigation-by-user-activation"
                 className="max-w-full"
                 title={`Adsterra Ad ${type}`}
