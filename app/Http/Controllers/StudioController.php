@@ -6,18 +6,17 @@ namespace App\Http\Controllers;
 
 use App\Models\Article;
 use App\Models\ScoutedArticle;
+use App\Services\AnalyticsService;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
-use Carbon\Carbon;
 
 class StudioController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, AnalyticsService $analyticsService)
     {
-        $excludeBots = function ($q) {
-            $q->where('is_bot', false);
-        };
+        $verifiedHumans = fn (Builder $q): Builder => $analyticsService->applyVerifiedHumanScope($q);
 
         // Stats
         $totalArticles = Article::count();
@@ -29,13 +28,18 @@ class StudioController extends Controller
 
         $totalViews7d = DB::table('page_views')
             ->where('created_at', '>=', now()->subDays(7))
-            ->where($excludeBots)
+            ->where($verifiedHumans)
+            ->count();
+
+        $rawHits7d = DB::table('page_views')
+            ->where('created_at', '>=', now()->subDays(7))
+            ->where('is_bot', false)
             ->count();
 
         $totalViewsPrev7d = DB::table('page_views')
             ->where('created_at', '>=', now()->subDays(14))
             ->where('created_at', '<', now()->subDays(7))
-            ->where($excludeBots)
+            ->where($verifiedHumans)
             ->count();
 
         $viewsGrowth = $totalViewsPrev7d > 0
@@ -43,7 +47,7 @@ class StudioController extends Controller
             : 0;
 
         $totalLikes = (int) Article::sum('likes_count');
-        $totalViewsAllTime = DB::table('page_views')->where($excludeBots)->count();
+        $totalViewsAllTime = DB::table('page_views')->where($verifiedHumans)->count();
         $engagementRate = $totalViewsAllTime > 0
             ? round(($totalLikes / $totalViewsAllTime) * 100, 2)
             : 0;
@@ -108,6 +112,7 @@ class StudioController extends Controller
                 'draft_count' => $draftCount,
                 'published_today' => $publishedToday,
                 'total_views_7d' => $totalViews7d,
+                'raw_hits_7d' => $rawHits7d,
                 'views_growth' => $viewsGrowth,
                 'engagement_rate' => $engagementRate,
                 'gemini_tokens_7d' => $geminiTokens7d,

@@ -33,8 +33,9 @@ export default function StudioIndex({ stats, activities, topArticles, systemStat
       color: 'primary',
     },
     {
-      label: 'PAGEVIEWS (7 DAYS)',
+      label: 'VERIFIED VIEWS (7 DAYS)',
       value: stats.total_views_7d.toLocaleString(),
+      subValue: stats.raw_hits_7d !== undefined ? `JS-verified · ${stats.raw_hits_7d.toLocaleString()} raw hits` : 'JS-verified human views',
       trend: stats.views_growth,
       icon: Eye,
       color: 'emerald',

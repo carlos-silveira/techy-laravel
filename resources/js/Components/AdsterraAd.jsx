@@ -1,32 +1,24 @@
 import React from 'react';
 
-const AdsterraAd = ({ type, className = "" }) => {
-    let width = 300;
-    let height = 250;
-    let src = "/sponsors/300x250.html";
+const SLOT_CONFIG = {
+    '728x90': { width: 728, height: 90, src: '/sponsor-frame/728x90' },
+    '300x250': { width: 300, height: 250, src: '/sponsor-frame/300x250' },
+    '320x50': { width: 320, height: 50, src: '/sponsor-frame/320x50' },
+    native: { width: 728, height: 90, src: '/sponsor-frame/728x90' },
+};
 
-    if (type === "728x90") {
-        width = 728;
-        height = 90;
-        src = "/sponsors/728x90.html";
-    } else if (type === "320x50") {
-        width = 320;
-        height = 50;
-        src = "/sponsors/320x50.html";
-    } else if (type === "native") {
-        width = 728;
-        height = 90;
-        src = "/sponsors/728x90.html";
-    }
+const AdsterraAd = ({ type = '300x250', className = '' }) => {
+    const config = SLOT_CONFIG[type] || SLOT_CONFIG['300x250'];
 
     return (
         <div className={`flex justify-center items-center overflow-hidden my-6 ${className}`}>
-            <iframe 
-                src={src} 
-                width={width} 
-                height={height} 
-                frameBorder="0" 
+            <iframe
+                src={config.src}
+                width={config.width}
+                height={config.height}
+                frameBorder="0"
                 scrolling="no"
+                loading="lazy"
                 sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-forms allow-top-navigation-by-user-activation"
                 className="max-w-full"
                 title={`Adsterra Ad ${type}`}

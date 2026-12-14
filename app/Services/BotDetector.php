@@ -23,7 +23,7 @@ class BotDetector
         'Bingbot' => ['bingbot', 'bingpreview', 'msnbot'],
         'GPTBot (OpenAI)' => ['gptbot', 'chatgpt-user', 'oai-searchbot'],
         'Applebot' => ['applebot'],
-        'Facebook' => ['facebookexternalhit', 'facebot', 'meta-externalagent'],
+        'Facebook' => ['facebookexternalhit', 'facebot', 'meta-externalagent', 'meta-externalfetcher'],
         'Twitter/X' => ['twitterbot'],
         'LinkedIn' => ['linkedinbot'],
         'WhatsApp' => ['whatsapp'],
@@ -37,10 +37,14 @@ class BotDetector
         'Claude / Anthropic' => ['claudebot', 'claude-web', 'anthropic-ai'],
         'Perplexity' => ['perplexitybot'],
         'ByteDance' => ['bytespider'],
+        'Amazonbot' => ['amazonbot'],
+        'CommonCrawl' => ['ccbot'],
+        'AI / SEO Scrapers' => ['diffbot', 'omgili', 'cohere-ai', 'barkrowler', 'dotbot', 'blexbot', 'dataforseo', 'zoominfobot'],
+        'Security Scanners' => ['censys', 'shodan', 'zgrab', 'masscan', 'nuclei', 'wpscan', 'nikto', 'sqlmap'],
         'Scripts (curl/python/etc.)' => [
             'curl/', 'wget/', 'python-requests', 'python-urllib', 'python/', 'aiohttp', 'httpx', 'go-http-client',
             'okhttp', 'java/', 'apache-httpclient', 'libwww', 'axios/', 'node-fetch', 'node/', 'undici', 'postmanruntime',
-            'scrapy', 'guzzlehttp', 'headlesschrome', 'phantomjs', 'puppeteer', 'playwright', 'selenium',
+            'scrapy', 'guzzlehttp', 'headlesschrome', 'headless', 'chrome-lighthouse', 'phantomjs', 'puppeteer', 'playwright', 'selenium',
         ],
     ];
 

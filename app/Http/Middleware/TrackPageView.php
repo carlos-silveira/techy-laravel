@@ -20,6 +20,11 @@ class TrackPageView
     {
         $response = $next($request);
 
+        // Only count successful 200 OK page loads (never 404 scanners, 301/302 redirects, or 500s)
+        if ($response->getStatusCode() !== 200) {
+            return $response;
+        }
+
         // Terminate early for non-navigations (POST/XHR), internal tools, API calls and admins
         if ($this->shouldIgnore($request)) {
             return $response;
@@ -49,7 +54,7 @@ class TrackPageView
                         'crawler_name' => $detector->crawlerName($userAgent) ?? 'Unknown Crawler',
                         'url' => substr($request->fullUrl(), 0, 255),
                         'referrer' => substr($request->headers->get('referer', ''), 0, 255),
-                        'ip_address' => hash('sha256', $ipRaw . env('APP_KEY')),
+                        'ip_address' => hash('sha256', $ipRaw . config('app.key')),
                         'user_agent' => substr((string) $userAgent, 0, 500),
                         'article_id' => $articleId,
                         'created_at' => now(),
@@ -62,7 +67,7 @@ class TrackPageView
             }
 
             // Anonymize IP address for human visitors
-            $ipHash = hash('sha256', $ipRaw . $userAgent . env('APP_KEY'));
+            $ipHash = hash('sha256', $ipRaw . $userAgent . config('app.key'));
 
             // Lookup location for human visitors
             $country = null;
@@ -109,24 +114,59 @@ class TrackPageView
             return true;
         }
 
+        // Ignore Inertia partial reloads (they only refresh props, not a new page view)
+        if ($request->headers->has('X-Inertia-Partial-Data')) {
+            return true;
+        }
+
+        // Ignore non-HTML requests (unless it is a full Inertia page visit)
+        $accept = strtolower((string) $request->headers->get('Accept', ''));
+        if (! $request->headers->has('X-Inertia') && $accept !== '' && ! str_contains($accept, 'text/html') && ! str_contains($accept, '*/*')) {
+            return true;
+        }
+
+        // Ignore authenticated CMS/admin users
+        if ($request->user() !== null) {
+            return true;
+        }
+
         // Ignore Admin IP addresses
-        $adminIps = array_filter(array_map('trim', explode(',', env('ADMIN_IPS', ''))));
-        if (!empty($adminIps) && in_array($request->ip(), $adminIps)) {
+        $adminIps = array_filter(array_map('trim', explode(',', (string) env('ADMIN_IPS', ''))));
+        if (!empty($adminIps) && in_array($request->ip(), $adminIps, true)) {
             return true;
         }
 
-        // Ignore auth/admin panel routes
-        if ($request->is('dashboard*') || $request->is('admin*') || $request->is('login') || $request->is('register')) {
+        // Ignore auth/admin/studio panel routes
+        if (
+            $request->is('studio*')
+            || $request->is('dashboard*')
+            || $request->is('admin*')
+            || $request->is('profile*')
+            || $request->is('maintenance*')
+            || $request->is('login')
+            || $request->is('register')
+            || $request->is('forgot-password')
+            || $request->is('reset-password*')
+        ) {
             return true;
         }
 
-        // Ignore API routes
-        if ($request->is('api/*')) {
-            return true;
-        }
-
-        // Ignore utility and admin routes
-        if ($request->is('sysinfo') || $request->is('sitemap.xml') || $request->is('_m/*')) {
+        // Ignore API, analytics JSON, feed, sponsor iframes, and debug/utility routes
+        if (
+            $request->is('api/*')
+            || $request->is('analytics/*')
+            || $request->is('articles/*/stats')
+            || $request->is('sponsor-frame*')
+            || $request->is('sponsors/*')
+            || $request->is('feed')
+            || $request->is('sitemap.xml')
+            || $request->is('robots.txt')
+            || $request->is('manifest*')
+            || $request->is('sysinfo')
+            || $request->is('_m/*')
+            || $request->is('_debug/*')
+            || $request->is('temp-ssr-log')
+        ) {
             return true;
         }
 

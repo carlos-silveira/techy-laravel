@@ -3,7 +3,8 @@ import '../css/app.css';
 
 import React from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
-import { createInertiaApp } from '@inertiajs/react';
+import { createInertiaApp, router } from '@inertiajs/react';
+import axios from 'axios';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { Toaster } from 'sonner';
 import { route } from 'ziggy-js';
@@ -50,3 +51,40 @@ createInertiaApp({
         color: '#00b4ff',
     },
 });
+
+// Confirm JS-capable human page views & sync Inertia SPA navigations with Google Analytics 4
+if (typeof window !== 'undefined') {
+    const IGNORED_PREFIXES = ['/studio', '/dashboard', '/login', '/register', '/profile'];
+    let lastConfirmedPath = null;
+    let isFirstNavigation = true;
+
+    const trackCurrentPage = () => {
+        const pathname = window.location.pathname;
+        const fullPath = pathname + window.location.search;
+
+        if (IGNORED_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+            isFirstNavigation = false;
+            return;
+        }
+
+        if (lastConfirmedPath !== fullPath) {
+            lastConfirmedPath = fullPath;
+            axios.post('/api/pv/confirm', { path: fullPath }).catch(() => {
+                // Non-blocking analytics beacon
+            });
+        }
+
+        // Send GA4 page_view on Inertia SPA transitions (initial page load is handled by gtag config in app.blade.php)
+        if (!isFirstNavigation && typeof window.gtag === 'function') {
+            window.gtag('event', 'page_view', {
+                page_path: fullPath,
+                page_location: window.location.href,
+                page_title: document.title,
+            });
+        }
+        isFirstNavigation = false;
+    };
+
+    router.on('navigate', trackCurrentPage);
+    trackCurrentPage();
+}

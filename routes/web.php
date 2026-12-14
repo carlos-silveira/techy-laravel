@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\EngagementController;
+use App\Http\Controllers\SponsorFrameController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\AboutController;
@@ -359,6 +360,12 @@ Route::get('/temp-ssr-log', function () {
     return "No SSR log found";
 });
 
+// Dynamic Adsterra iframe renderer (immune to static HTML host scanners)
+Route::get('/sponsor-frame/{slot}', [SponsorFrameController::class, 'show'])
+    ->where('slot', '[a-z0-9x]+')
+    ->name('sponsor.frame');
+
 // Engagement and honest analytics beacons
+Route::post('/api/pv/confirm', [EngagementController::class, 'confirm']);
 Route::post('/api/pv/engaged', [EngagementController::class, 'engaged']);
 Route::post('/api/events', [EngagementController::class, 'event']);

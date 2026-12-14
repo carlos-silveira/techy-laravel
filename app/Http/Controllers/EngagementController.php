@@ -25,6 +25,41 @@ class EngagementController extends Controller
     {
     }
 
+    public function confirm(Request $request): JsonResponse
+    {
+        $data = $request->validate(['path' => ['required', 'string', 'max:255']]);
+
+        if ($this->botDetector->isBot($request->userAgent()) || $request->user() !== null) {
+            return response()->json(['recorded' => false]);
+        }
+
+        try {
+            $path = '/' . ltrim((string) parse_url($data['path'], PHP_URL_PATH), '/');
+            $base = rtrim($request->getSchemeAndHttpHost(), '/') . $path;
+            $sessionId = $request->session()->getId();
+            $ipHash = hash('sha256', $request->ip() . $request->userAgent() . config('app.key'));
+
+            $id = DB::table('page_views')
+                ->where('is_bot', false)
+                ->whereNull('js_verified_at')
+                ->where('created_at', '>=', now()->subMinutes(30))
+                ->where(fn ($q) => $q->where('url', $base)->orWhere('url', 'like', $base . '?%'))
+                ->where(fn ($q) => $q->where('session_id', $sessionId)->orWhere(fn ($sub) => $sub->where('ip_address', $ipHash)->where('created_at', '>=', now()->subMinutes(2))))
+                ->orderByDesc('id')
+                ->value('id');
+
+            if ($id) {
+                DB::table('page_views')->where('id', $id)->update(['js_verified_at' => now()]);
+            }
+
+            return response()->json(['recorded' => (bool) $id]);
+        } catch (\Throwable $e) {
+            Log::error('JS pageview confirm beacon failed', ['path' => $data['path'], 'error' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
+
+            return response()->json(['recorded' => false], 500);
+        }
+    }
+
     public function engaged(Request $request): JsonResponse
     {
         $data = $request->validate(['path' => ['required', 'string', 'max:255']]);
@@ -48,7 +83,11 @@ class EngagementController extends Controller
                 ->value('id');
 
             if ($id) {
-                DB::table('page_views')->where('id', $id)->update(['engaged_at' => now()]);
+                $now = now();
+                DB::table('page_views')->where('id', $id)->update([
+                    'engaged_at' => $now,
+                    'js_verified_at' => DB::raw('COALESCE(js_verified_at, CURRENT_TIMESTAMP)'),
+                ]);
             }
 
             return response()->json(['recorded' => (bool) $id]);

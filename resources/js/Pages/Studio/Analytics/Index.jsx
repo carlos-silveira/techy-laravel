@@ -6,7 +6,7 @@ import GeminiUsage from '@/Components/GeminiUsage';
 import { motion } from 'framer-motion';
 
 export default function AnalyticsIndex(props) {
-  const currentPeriod = new URLSearchParams(window.location.search).get('period') || '7d';
+  const currentPeriod = props.period || (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('period') : null) || '7d';
 
   const handlePeriodChange = (period) => {
     router.get('/studio/analytics', { period }, { preserveState: true, replace: true });

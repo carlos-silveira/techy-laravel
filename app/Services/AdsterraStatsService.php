@@ -49,7 +49,8 @@ class AdsterraStatsService
         }
 
         try {
-            $response = Http::timeout(10)
+            $response = Http::connectTimeout(3)
+                ->timeout(4)
                 ->withHeaders(['X-API-Key' => config('services.adsterra.token'), 'Accept' => 'application/json'])
                 ->get(self::BASE_URL . '/stats.json', [
                     'start_date' => $startDate,

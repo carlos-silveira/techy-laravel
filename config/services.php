@@ -78,5 +78,33 @@ return [
 
     'adsterra' => [
         'token' => env('ADSTERRA_TOKEN', ''),
+        'banner_host' => env('ADSTERRA_BANNER_HOST', 'www.highrevenueformat.com'),
+        'native_host' => env('ADSTERRA_NATIVE_HOST', 'pl30963209.profitableratecpmnetwork.com'),
+        'slots' => [
+            '728x90' => [
+                'key' => env('ADSTERRA_KEY_728X90', '5351e97c7fa92861020cea171d210f37'),
+                'width' => 728,
+                'height' => 90,
+                'format' => 'iframe',
+            ],
+            '300x250' => [
+                'key' => env('ADSTERRA_KEY_300X250', 'd5390ab66cbf843a7c8856eac366fa0c'),
+                'width' => 300,
+                'height' => 250,
+                'format' => 'iframe',
+            ],
+            '320x50' => [
+                'key' => env('ADSTERRA_KEY_320X50', '4741ff08a43b225c9b04d0dd691bb4a8'),
+                'width' => 320,
+                'height' => 50,
+                'format' => 'iframe',
+            ],
+            'native' => [
+                'key' => env('ADSTERRA_KEY_NATIVE', 'f4ad6816bc06a0f9cf718573d2d3884e'),
+                'width' => 728,
+                'height' => 90,
+                'format' => 'native',
+            ],
+        ],
     ],
 ];

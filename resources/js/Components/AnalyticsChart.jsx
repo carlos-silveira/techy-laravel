@@ -152,7 +152,7 @@ export default function AnalyticsChart({ analyticsData, analytics, period }) {
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-9 gap-4">
                 {[
                     { icon: Zap, label: "LLM Tokens", value: stats.totalGeminiTokens?.toLocaleString() || 0, subValue: `$${stats.totalGeminiCost || '0.00'} est.`, color: "orange" },
-                    { icon: Eye, label: "Views", value: stats.totalViews || 0, trend: stats.viewsGrowth, color: "primary" },
+                    { icon: Eye, label: "Verified Views", value: (stats.totalViews || 0).toLocaleString(), subValue: stats.rawServerHits !== undefined ? `${stats.rawServerHits.toLocaleString()} raw server hits` : undefined, trend: stats.viewsGrowth, color: "primary" },
                     { icon: Users, label: "Unique", value: stats.uniqueVisitors || 0, color: "purple" },
                     { icon: Clock, label: "Avg Time", value: stats.avgSessionDuration || '00:00', color: "blue" },
                     { icon: MousePointerClick, label: "Bounce Rate", value: `${stats.bounceRate || 0}%`, color: "emerald" },

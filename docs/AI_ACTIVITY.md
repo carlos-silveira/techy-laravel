@@ -1062,3 +1062,23 @@
   - Updated the iframe `src` paths in `AdsterraAd.jsx` to point to `/sponsors/`.
   - Added `allow-forms allow-top-navigation-by-user-activation` to the `sandbox` attribute in `AdsterraAd.jsx` so that user interactions and ad clickthroughs work correctly.
 - **Verification**: Built the frontend successfully.
+
+
+## 2026-12-14: Fixed Production Ads, Analytics Accuracy (GA4 Parity), and Studio Analytics Hang
+- **Context**: User reported three production issues: (1) Adsterra ads showing empty dark boxes, (2) Studio Dashboard showing 5,957 views in 7 days vs Google Analytics 4 showing ~30.6 views/day (2,836 peak/month), and (3) `/studio/analytics` hanging indefinitely with the blue Inertia progress bar nearly complete.
+- **Root Causes**:
+  1. **Ads**: Static HTML files in `public/sponsors/*.html` had their `<script src="...">` lines stripped in-place on production (Nov 29, 2026) by the cPanel malware scanner (Imunify360/ClamAV), and were cached for 30 days.
+  2. **Analytics Inflation**: `TrackPageView` recorded non-200 responses (404 scanners, redirects), authenticated admin visits, `/studio*`, `/feed`, Inertia partial reloads, and non-JS spoofed-UA scrapers as human views. Additionally, `app.jsx` did not send GA4 `page_view` events on Inertia SPA transitions.
+  3. **Studio Analytics Hang**: `StudioAnalyticsController` invoked `DashboardController::index()` via Reflection, which ran `Article::latest()->get()` loading 1,433+ full articles (including `longtext` HTML `content` and JSON `translations` — 50MB+ payload) into memory and Inertia JSON even though `Studio/Analytics/Index.jsx` never uses `articles`, alongside PHP-loop session aggregation and a 10s synchronous Adsterra API timeout.
+- **Changes**:
+  - `config/services.php`, `app/Http/Controllers/SponsorFrameController.php`, `routes/web.php`, `resources/js/Components/AdsterraAd.jsx`: Replaced static `public/sponsors/*.html` iframes with dynamic `GET /sponsor-frame/{slot}` endpoint that injects Adsterra scripts via DOM and sends `Cache-Control: no-store`.
+  - `database/migrations/2026_12_14_000001_add_js_verified_at_to_page_views_table.php`: Added `js_verified_at` column and composite indexes on `page_views`.
+  - `app/Http/Middleware/TrackPageView.php`, `app/Services/BotDetector.php`: Restricted tracking to `200 OK` HTML responses, ignored authenticated users, `/studio*`, `/feed`, `/sponsor-frame*`, and Inertia partial reloads, fixed `env('APP_KEY')` → `config('app.key')`, and expanded bot/scanner signatures.
+  - `app/Http/Controllers/EngagementController.php`, `resources/js/app.jsx`: Added `POST /api/pv/confirm` JS verification beacon and GA4 `page_view` tracking on Inertia SPA navigations.
+  - `app/Services/AnalyticsService.php`, `app/Http/Controllers/Studio/StudioAnalyticsController.php`, `app/Http/Controllers/DashboardController.php`, `app/Http/Controllers/StudioController.php`, `app/Services/AdsterraStatsService.php`: Extracted fast, cached (2m TTL) analytics service counting JS-verified human views with SQL session aggregation, removed the full `Article::latest()->get()` payload, lowered Adsterra HTTP timeout to 4s, and synced Studio Dashboard & Analytics counts.
+  - `resources/js/Pages/Studio/Analytics/Index.jsx`, `resources/js/Pages/Studio/Index.jsx`, `resources/js/Components/AnalyticsChart.jsx`: Updated UI labels to clearly display Verified JS Views alongside raw server hits and made period resolution SSR-safe.
+  - `tests/Feature/AdsAndStudioAnalyticsTest.php`: Added feature tests covering dynamic sponsor frames, `TrackPageView` filtering, `/api/pv/confirm`, and `/studio/analytics` payload & accuracy.
+- **Verification**:
+  - `php artisan test`: 93 passed (0 failed).
+  - `npm run build`: Client + SSR builds passed cleanly.
+  - `bash scripts/check-secrets.sh`: 0 secrets found.
