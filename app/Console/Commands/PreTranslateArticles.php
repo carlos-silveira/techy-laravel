@@ -42,8 +42,8 @@ class PreTranslateArticles extends Command
             $updated = false;
 
             foreach ($locales as $locale) {
-                // Skip if it's the source language
-                if ($article->language === $locale) continue;
+                // Skip if it's the source language (defaulting null to 'en')
+                if (($article->language ?? 'en') === $locale) continue;
 
                 $existing = $translations[$locale] ?? null;
                 $isInvalid = Article::isInvalidTranslation($existing, $article->content);
@@ -69,11 +69,22 @@ class PreTranslateArticles extends Command
                         $locale
                     );
 
+                    if (Article::isInvalidTranslation($result, $article->content)) {
+                        $this->warn("  - " . strtoupper($locale) . ": ⚠️ Received invalid/placeholder translation, skipping save.");
+                        continue;
+                    }
+
                     $translations[$locale] = $result;
                     $updated = true;
                     $this->info("  - " . strtoupper($locale) . ": ✅ Done.");
-                } catch (\Exception $e) {
+                } catch (\Throwable $e) {
                     $this->error("  - " . strtoupper($locale) . ": ❌ Failed: " . $e->getMessage());
+                    \Illuminate\Support\Facades\Log::error('PreTranslateArticles failed', [
+                        'article_id' => $article->id,
+                        'slug' => $article->slug,
+                        'locale' => $locale,
+                        'error' => $e->getMessage(),
+                    ]);
                 }
             }
 

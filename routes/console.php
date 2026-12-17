@@ -34,3 +34,6 @@ Schedule::command('queue:work --stop-when-empty --max-time=280 --tries=3')->ever
 
 // Automatically publish missing articles to social media
 Schedule::command('social:sync-backlog')->everyThirtyMinutes()->withoutOverlapping(30);
+
+// Auto-heal any recent published articles missing valid ES/PT translations
+Schedule::command('articles:pre-translate --limit=5')->everyThirtyMinutes()->withoutOverlapping(30);

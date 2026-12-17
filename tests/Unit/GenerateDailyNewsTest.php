@@ -42,4 +42,19 @@ class GenerateDailyNewsTest extends TestCase
         // Ensure there is no accidental reference to App\Console\Commands\ImageService
         $this->assertStringNotContainsString('App\Console\Commands\ImageService', $fileContents);
     }
+
+    /** @test */
+    public function it_translates_before_publishing_and_retries_failed_locales(): void
+    {
+        $reflection = new \ReflectionClass(GenerateDailyNews::class);
+        $fileContents = file_get_contents($reflection->getFileName());
+
+        $translatePos = strpos($fileContents, 'translateArticle(');
+        $publishPos = strpos($fileContents, "'status' => 'published'");
+
+        $this->assertNotFalse($translatePos);
+        $this->assertNotFalse($publishPos);
+        $this->assertLessThan($publishPos, $translatePos, 'Article must be translated before status is set to published.');
+        $this->assertStringContainsString('for ($attempt = 1; $attempt <= 2; $attempt++)', $fileContents);
+    }
 }

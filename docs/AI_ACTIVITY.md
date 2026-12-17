@@ -1082,3 +1082,19 @@
   - `php artisan test`: 93 passed (0 failed).
   - `npm run build`: Client + SSR builds passed cleanly.
   - `bash scripts/check-secrets.sh`: 0 secrets found.
+
+
+## 2026-12-17: Fixed Missing Spanish Translations on Newly Published Articles
+- **Context**: User reported a newly published article appearing in English while browsing in Spanish (`ESPAÑOL` selected). Live inspection showed the article had `translations.pt` populated but `translations.es` completely missing.
+- **Root Cause**:
+  1. `GenerateDailyNews` updated `status = 'published'` *before* running the ES/PT translation loop (~40-60s race window).
+  2. `GenerateDailyNews` attempted each locale only once with no retry; when the ES translation API call failed transiently, it saved only PT and published the article without ES.
+  3. Production uses `QUEUE_CONNECTION=sync` so `PublicController::translateIfNecessary()` skips inline translation, and `routes/console.php` had no scheduled backfill to heal missing translations.
+- **Changes**:
+  - `app/Console/Commands/GenerateDailyNews.php`: Moved `status = 'published'` to occur atomically *after* ES/PT pre-translations, added up to 2 attempts per locale (with 10s delay between Gemini calls), validated results via `Article::isInvalidTranslation()`, and logged final failures.
+  - `app/Console/Commands/PreTranslateArticles.php`: Defaulted null `language` to `'en'`, validated translations before saving, and logged errors via `Log::error()`.
+  - `routes/console.php`: Scheduled `articles:pre-translate --limit=5` every 30 minutes (`withoutOverlapping(30)`) to automatically heal any recent published article missing valid ES/PT translations.
+  - `tests/Unit/GenerateDailyNewsTest.php`: Added regression test verifying translation occurs before publish and includes retries.
+- **Verification**:
+  - `php artisan test --filter=GenerateDailyNewsTest`: Passed.
+  - `bash scripts/check-secrets.sh`: 0 secrets found.

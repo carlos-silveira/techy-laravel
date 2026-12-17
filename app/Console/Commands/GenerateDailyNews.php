@@ -240,9 +240,6 @@ class GenerateDailyNews extends Command
 
         $score = $factCheck->overall_score ?? 100;
         $this->info("✅ Fact-Check passed or accepted! (Score: {$score})");
-        $article->update(['status' => 'published']);
-
-        // Push notifications will be sent after translations are complete so we can send localized versions.
 
         $this->info('🧠 Generating embedding for RAG...');
         $textToEmbed = "Title: {$article->title}\nSummary: {$article->ai_summary}\n\n" . strip_tags($article->content);
@@ -254,24 +251,42 @@ class GenerateDailyNews extends Command
             $this->warn('⚠️ Failed to store embedding.');
         }
 
-        // PRE-TRANSLATION for ES and PT
+        // PRE-TRANSLATION for ES and PT BEFORE publishing so Spanish/Portuguese readers
+        // never see an untranslated English article on the homepage.
         $languages = ['es', 'pt'];
         $translations = [];
-        
+
         foreach ($languages as $lang) {
-            $this->info("⏳ Translating to " . strtoupper($lang) . "... (10s pause)");
-            sleep(10);
-            try {
-                $translations[$lang] = $geminiService->translateArticle($idea['title'], $meta['summary'], $content, $lang);
-                $this->info("✅ Translated to " . strtoupper($lang));
-            } catch (\Exception $e) {
-                $this->error("❌ Translation to " . strtoupper($lang) . " failed: " . $e->getMessage());
+            for ($attempt = 1; $attempt <= 2; $attempt++) {
+                $this->info("⏳ Translating to " . strtoupper($lang) . " (attempt {$attempt}/2, 10s pause)...");
+                sleep(10);
+                try {
+                    $translated = $geminiService->translateArticle($idea['title'], $meta['summary'], $content, $lang);
+                    if (!Article::isInvalidTranslation($translated, $content)) {
+                        $translations[$lang] = $translated;
+                        $this->info("✅ Translated to " . strtoupper($lang));
+                        break;
+                    }
+                    $this->warn("⚠️ Translation to " . strtoupper($lang) . " returned invalid/placeholder payload (attempt {$attempt}/2).");
+                } catch (\Throwable $e) {
+                    $this->error("❌ Translation to " . strtoupper($lang) . " failed (attempt {$attempt}/2): " . $e->getMessage());
+                    if ($attempt === 2) {
+                        \Illuminate\Support\Facades\Log::error('GenerateDailyNews translation failed after retries', [
+                            'article_id' => $article->id,
+                            'slug' => $article->slug,
+                            'locale' => $lang,
+                            'error' => $e->getMessage(),
+                        ]);
+                    }
+                }
             }
         }
 
-        if (!empty($translations)) {
-            $article->update(['translations' => $translations]);
-        }
+        // Publish atomically with translations already populated
+        $article->update([
+            'status' => 'published',
+            'translations' => !empty($translations) ? $translations : ($article->translations ?? []),
+        ]);
 
         $this->info('🔔 Sending Push Notifications...');
         try {
