@@ -52,6 +52,7 @@ return [
 
     'groq' => [
         'api_key' => env('GROQ_API_KEY', ''),
+        'models' => env('GROQ_MODELS', 'openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b'),
     ],
 
     'openrouter' => [

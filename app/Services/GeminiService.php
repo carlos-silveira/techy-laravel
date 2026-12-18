@@ -1148,7 +1148,11 @@ Return ONLY a JSON object with the keys: \"title\" (you can keep the same or imp
             throw new \RuntimeException("GROQ_API_KEY not configured for fallback.");
         }
 
-        $model = 'llama-3.3-70b-versatile';
+        $modelsConfig = (string) config('services.groq.models', 'openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b');
+        $models = array_values(array_filter(array_map('trim', explode(',', $modelsConfig))));
+        if (empty($models)) {
+            $models = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+        }
 
         if (is_string($promptOrMessages)) {
             $messages = [['role' => 'user', 'content' => $promptOrMessages]];
@@ -1169,43 +1173,60 @@ Return ONLY a JSON object with the keys: \"title\" (you can keep the same or imp
             }
         }
 
-        $payload = [
-            'model' => $model,
+        $basePayload = [
             'messages' => $messages,
             'temperature' => 0.7,
         ];
 
-        // Llama 3.3 on Groq supports JSON mode natively!
         if ($expectJson) {
-            $payload['response_format'] = ['type' => 'json_object'];
-            // Append instruction to ensure model outputs JSON
+            $basePayload['response_format'] = ['type' => 'json_object'];
             $lastIndex = count($messages) - 1;
             $messages[$lastIndex]['content'] .= "\n\nYou must output ONLY valid JSON.";
-            $payload['messages'] = $messages;
+            $basePayload['messages'] = $messages;
         }
 
-        $response = Http::withHeaders([
-            'Authorization' => 'Bearer ' . $apiKey,
-            'Content-Type' => 'application/json',
-        ])->timeout(45)->post('https://api.groq.com/openai/v1/chat/completions', $payload);
+        $lastError = 'No Groq models attempted.';
+        foreach ($models as $model) {
+            $payload = array_merge(['model' => $model], $basePayload);
 
-        if ($response->successful()) {
-            Log::info("Successfully generated using Groq Fallback model: {$model}");
-            $text = $response->json('choices.0.message.content') ?? '';
-            
-            if ($expectJson) {
-                try {
-                    return $this->extractJson($text);
-                } catch (\Exception $e) {
-                    Log::warning("Groq JSON extraction failed: " . $e->getMessage() . " Text: " . substr($text, 0, 100));
-                    throw new \App\Exceptions\GenerationException("Groq fallback returned invalid JSON.");
+            try {
+                $response = Http::withHeaders([
+                    'Authorization' => 'Bearer ' . $apiKey,
+                    'Content-Type' => 'application/json',
+                ])->timeout(45)->post('https://api.groq.com/openai/v1/chat/completions', $payload);
+
+                if ($response->successful()) {
+                    $text = trim((string) ($response->json('choices.0.message.content') ?? ''));
+                    if ($text === '') {
+                        $lastError = "Groq model {$model} returned empty content.";
+                        Log::warning($lastError);
+                        continue;
+                    }
+
+                    Log::info("Successfully generated using Groq Fallback model: {$model}");
+
+                    if ($expectJson) {
+                        try {
+                            return $this->extractJson($text);
+                        } catch (\Exception $e) {
+                            $lastError = "Groq JSON extraction failed ({$model}): " . $e->getMessage();
+                            Log::warning($lastError . " Text: " . substr($text, 0, 100));
+                            continue;
+                        }
+                    }
+
+                    return $text;
                 }
+
+                $lastError = "Groq model {$model} failed: " . $response->status() . " " . substr($response->body(), 0, 300);
+                Log::warning($lastError);
+            } catch (\Throwable $e) {
+                $lastError = "Groq model {$model} exception: " . $e->getMessage();
+                Log::warning($lastError);
             }
-            
-            return $text;
         }
 
-        throw new \RuntimeException("Groq Fallback failed: " . $response->status() . " " . $response->body());
+        throw new \RuntimeException("Groq Fallback failed (all models exhausted): {$lastError}");
     }
 
     /**

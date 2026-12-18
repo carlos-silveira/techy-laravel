@@ -1109,3 +1109,14 @@
 - **Verification**:
   - `php artisan test --filter=GeminiServiceTest`: Passed.
   - `bash scripts/check-secrets.sh`: 0 secrets found.
+
+
+## 2026-12-18: Updated Groq Fallback Model Cascade and Synced Production Key
+- **Context**: Live verification of `GROQ_API_KEY` showed the legacy hardcoded `llama-3.3-70b-versatile` returned `404 model_not_found`, while `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, and `openai/gpt-oss-20b` all returned HTTP 200 with valid JSON.
+- **Changes**:
+  - `config/services.php`: Added configurable `groq.models` cascade (`openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b`).
+  - `app/Services/GeminiService.php` (`callGroqFallback`): Replaced single hardcoded model with a resilient multi-model cascade validating non-empty content and JSON extraction.
+  - Production `.env`: Synced `GROQ_API_KEY=[REDACTED]` with explicit user approval and refreshed Laravel config cache.
+- **Verification**:
+  - `php artisan test --filter=GeminiServiceTest` + `bash scripts/check-secrets.sh`: Passed.
+  - Verified live `news:generate-daily` publication on production.
