@@ -341,4 +341,30 @@ JSON;
         $this->assertEquals('1Password revela los detalles del incidente', $result['title']);
         $this->assertStringContainsString('<figure class="my-6">', $result['content']);
     }
+
+    public function test_it_falls_back_to_other_openrouter_free_models_on_429_rate_limit(): void
+    {
+        config([
+            'services.openrouter.api_key' => 'test-or-key',
+            'services.openrouter.models' => 'google/gemma-4-31b-it:free,meta-llama/llama-3.3-70b-instruct:free,openrouter/free',
+            'services.gemini.api_key' => '',
+        ]);
+
+        Http::fake([
+            'openrouter.ai/*' => Http::sequence()
+                ->push(['error' => ['code' => 429, 'message' => 'rate-limited upstream']], 429)
+                ->push(['error' => ['code' => 429, 'message' => 'gemma still rate-limited']], 429)
+                ->push(['choices' => [['message' => ['content' => json_encode([
+                    'title' => 'Título traducido con Llama',
+                    'summary' => 'Resumen de prueba',
+                    'content' => '<p>Contenido traducido correctamente con fallback gratuito.</p>',
+                ])]]]], 200),
+        ]);
+
+        $service = new GeminiService();
+        $result = $service->translateArticle('Test Title', 'Test Summary', '<p>Test Body</p>', 'es');
+
+        $this->assertEquals('Título traducido con Llama', $result['title']);
+        Http::assertSentCount(3);
+    }
 }

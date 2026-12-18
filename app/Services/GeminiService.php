@@ -973,29 +973,45 @@ Return ONLY a JSON object with the keys: \"title\" (you can keep the same or imp
             ])
             ->post('https://openrouter.ai/api/v1/chat/completions', $payload);
 
-        // If OpenRouter rejects the request upfront due to insufficient credits for the paid models (402),
-        // we must retry the request explicitly sending ONLY free models to bypass the cost check.
-        // We loop through them manually because OpenRouter's auto-fallback often fails on upstream 429 errors.
-        if ($response->status() === 402) {
-            $allFreeModels = array_values(array_filter(array_map('trim', explode(',', $modelsConfig)), fn($m) => str_ends_with($m, 'free')));
-            if (!empty($allFreeModels)) {
-                Log::warning("OpenRouter 402 Insufficient Credits. Falling back to free models manually.");
+        // If OpenRouter fails with 402 (credits), 429 (upstream rate limit), 404, 502, or 503,
+        // manually iterate through every configured free model (plus openrouter/free as final fallback)
+        // because OpenRouter's auto-fallback does not always recover from upstream 429/402 errors.
+        if (in_array($response->status(), [402, 429, 404, 502, 503], true)) {
+            $allFreeModels = array_values(array_filter(
+                array_map('trim', explode(',', $modelsConfig)),
+                fn ($m) => str_ends_with($m, 'free')
+            ));
+
+            if (! in_array('openrouter/free', $allFreeModels, true)) {
+                $allFreeModels[] = 'openrouter/free';
+            }
+
+            if (! empty($allFreeModels)) {
+                Log::warning("OpenRouter HTTP {$response->status()} on initial models. Falling back across free models manually.");
+                $alreadyFailedSingleModel = count($modelsArray) === 1 ? $modelsArray[0] : null;
+
                 foreach ($allFreeModels as $fallbackModel) {
-                    $payload['models'] = [$fallbackModel];
+                    if ($alreadyFailedSingleModel !== null && $fallbackModel === $alreadyFailedSingleModel) {
+                        continue;
+                    }
+
+                    $fallbackPayload = $payload;
+                    $fallbackPayload['models'] = [$fallbackModel];
+
                     $response = Http::timeout(180)
                         ->withHeaders([
                             'Authorization' => "Bearer {$apiKey}",
                             'HTTP-Referer' => config('app.url'),
                             'X-Title' => config('app.name'),
                         ])
-                        ->post('https://openrouter.ai/api/v1/chat/completions', $payload);
-                        
+                        ->post('https://openrouter.ai/api/v1/chat/completions', $fallbackPayload);
+
                     if ($response->successful()) {
                         Log::info("Successfully generated using free model: {$fallbackModel}");
-                        break; // Success, stop trying other free models
-                    } else {
-                        Log::warning("Free model {$fallbackModel} failed: " . $response->status() . " " . $response->body());
+                        break;
                     }
+
+                    Log::warning("Free model {$fallbackModel} failed: " . $response->status() . ' ' . $response->body());
                 }
             }
         }

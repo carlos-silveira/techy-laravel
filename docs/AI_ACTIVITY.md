@@ -1098,3 +1098,14 @@
 - **Verification**:
   - `php artisan test --filter=GenerateDailyNewsTest`: Passed.
   - `bash scripts/check-secrets.sh`: 0 secrets found.
+
+
+## 2026-12-18: Fixed OpenRouter Free-Model Fallback on 429 Rate Limits
+- **Context**: No new articles were published since Dec 14 because `GenerateDailyNews` failed on every 3-hour cron run.
+- **Root Cause**: OpenRouter returned `429` on `google/gemma-4-31b-it:free` (upstream shared pool rate limit), and `GeminiService::callOpenRouterFallback()` only looped through alternate free models on HTTP `402` — skipping `meta-llama/llama-3.3-70b-instruct:free` and `openrouter/free`. Native Gemini fallback then failed with `402 RESOURCE_EXHAUSTED` (depleted AI Studio prepayment credits).
+- **Changes**:
+  - `app/Services/GeminiService.php`: Expanded manual free-model fallback loop in `callOpenRouterFallback()` to trigger on HTTP `402`, `429`, `404`, `502`, and `503`, skipping an already-failed single model and always appending `openrouter/free` as the final safety net.
+  - `tests/Unit/GeminiServiceTest.php`: Added unit test verifying OpenRouter `429` falls back to subsequent free models cleanly.
+- **Verification**:
+  - `php artisan test --filter=GeminiServiceTest`: Passed.
+  - `bash scripts/check-secrets.sh`: 0 secrets found.
