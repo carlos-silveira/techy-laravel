@@ -973,19 +973,23 @@ Return ONLY a JSON object with the keys: \"title\" (you can keep the same or imp
             ])
             ->post('https://openrouter.ai/api/v1/chat/completions', $payload);
 
-        // If OpenRouter fails with 402 (credits), 429 (upstream rate limit), 404, 502, or 503,
-        // manually iterate through every configured free model (plus openrouter/free as final fallback)
-        // because OpenRouter's auto-fallback does not always recover from upstream 429/402 errors.
-        if (in_array($response->status(), [402, 429, 404, 502, 503], true)) {
+        $initialContent = $response->successful()
+            ? trim((string) ($response->json('choices.0.message.content') ?? ''))
+            : '';
+
+        // If OpenRouter fails with 402/429/404/502/503 OR returns 200 with empty content (e.g. reasoning model exhausted tokens),
+        // manually iterate through every configured free model (plus live fallbacks).
+        if (in_array($response->status(), [402, 429, 404, 502, 503], true) || ($response->successful() && $initialContent === '')) {
             $allFreeModels = array_values(array_filter(
                 array_map('trim', explode(',', $modelsConfig)),
                 fn ($m) => str_ends_with($m, 'free')
             ));
 
             $defaultLiveFreeModels = [
-                'google/gemma-4-26b-a4b-it:free',
-                'nvidia/nemotron-3.5-lightning:free',
                 'z-ai/glm-5.3:free',
+                'google/gemma-4-26b-a4b-it:free',
+                'nvidia/nemotron-3.5-super-vl:free',
+                'nvidia/nemotron-3.5-lightning:free',
                 'openrouter/free',
             ];
             foreach ($defaultLiveFreeModels as $liveFree) {
@@ -995,7 +999,7 @@ Return ONLY a JSON object with the keys: \"title\" (you can keep the same or imp
             }
 
             if (! empty($allFreeModels)) {
-                Log::warning("OpenRouter HTTP {$response->status()} on initial models. Falling back across free models manually.");
+                Log::warning("OpenRouter HTTP {$response->status()} (or empty content) on initial models. Falling back across free models manually.");
                 $alreadyFailedSingleModel = count($modelsArray) === 1 ? $modelsArray[0] : null;
 
                 foreach ($allFreeModels as $fallbackModel) {
@@ -1015,14 +1019,18 @@ Return ONLY a JSON object with the keys: \"title\" (you can keep the same or imp
                             ])
                             ->post('https://openrouter.ai/api/v1/chat/completions', $fallbackPayload);
 
-                        $response = $candidate;
+                        $candidateContent = $candidate->successful()
+                            ? trim((string) ($candidate->json('choices.0.message.content') ?? ''))
+                            : '';
 
-                        if ($response->successful()) {
+                        if ($candidate->successful() && $candidateContent !== '') {
+                            $response = $candidate;
                             Log::info("Successfully generated using free model: {$fallbackModel}");
                             break;
                         }
 
-                        Log::warning("Free model {$fallbackModel} failed: " . $response->status() . ' ' . $response->body());
+                        $response = $candidate;
+                        Log::warning("Free model {$fallbackModel} failed or returned empty content: " . $candidate->status() . ' ' . substr($candidate->body(), 0, 300));
                     } catch (\Throwable $e) {
                         Log::warning("Free model {$fallbackModel} exception: " . $e->getMessage());
                     }
