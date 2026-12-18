@@ -982,8 +982,16 @@ Return ONLY a JSON object with the keys: \"title\" (you can keep the same or imp
                 fn ($m) => str_ends_with($m, 'free')
             ));
 
-            if (! in_array('openrouter/free', $allFreeModels, true)) {
-                $allFreeModels[] = 'openrouter/free';
+            $defaultLiveFreeModels = [
+                'google/gemma-4-26b-a4b-it:free',
+                'nvidia/nemotron-3.5-lightning:free',
+                'z-ai/glm-5.3:free',
+                'openrouter/free',
+            ];
+            foreach ($defaultLiveFreeModels as $liveFree) {
+                if (! in_array($liveFree, $allFreeModels, true)) {
+                    $allFreeModels[] = $liveFree;
+                }
             }
 
             if (! empty($allFreeModels)) {
@@ -998,20 +1006,26 @@ Return ONLY a JSON object with the keys: \"title\" (you can keep the same or imp
                     $fallbackPayload = $payload;
                     $fallbackPayload['models'] = [$fallbackModel];
 
-                    $response = Http::timeout(180)
-                        ->withHeaders([
-                            'Authorization' => "Bearer {$apiKey}",
-                            'HTTP-Referer' => config('app.url'),
-                            'X-Title' => config('app.name'),
-                        ])
-                        ->post('https://openrouter.ai/api/v1/chat/completions', $fallbackPayload);
+                    try {
+                        $candidate = Http::timeout(45)
+                            ->withHeaders([
+                                'Authorization' => "Bearer {$apiKey}",
+                                'HTTP-Referer' => config('app.url'),
+                                'X-Title' => config('app.name'),
+                            ])
+                            ->post('https://openrouter.ai/api/v1/chat/completions', $fallbackPayload);
 
-                    if ($response->successful()) {
-                        Log::info("Successfully generated using free model: {$fallbackModel}");
-                        break;
+                        $response = $candidate;
+
+                        if ($response->successful()) {
+                            Log::info("Successfully generated using free model: {$fallbackModel}");
+                            break;
+                        }
+
+                        Log::warning("Free model {$fallbackModel} failed: " . $response->status() . ' ' . $response->body());
+                    } catch (\Throwable $e) {
+                        Log::warning("Free model {$fallbackModel} exception: " . $e->getMessage());
                     }
-
-                    Log::warning("Free model {$fallbackModel} failed: " . $response->status() . ' ' . $response->body());
                 }
             }
         }

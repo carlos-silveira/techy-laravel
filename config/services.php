@@ -56,8 +56,8 @@ return [
 
     'openrouter' => [
         'api_key' => env('OPEN_ROUTER_API_KEY', ''),
-        'models' => env('OPEN_ROUTER_MODELS', 'google/gemini-2.5-pro,anthropic/claude-3.7-sonnet,google/gemini-2.5-flash,google/gemma-4-31b-it:free,meta-llama/llama-3.3-70b-instruct:free,openrouter/free'),
-        'model' => env('OPEN_ROUTER_MODEL', 'google/gemma-4-31b-it:free'),
+        'models' => env('OPEN_ROUTER_MODELS', 'google/gemini-2.5-pro,anthropic/claude-3.7-sonnet,google/gemini-2.5-flash,google/gemma-4-26b-a4b-it:free,nvidia/nemotron-3.5-lightning:free,z-ai/glm-5.3:free,google/gemma-4-31b-it:free,openrouter/free'),
+        'model' => env('OPEN_ROUTER_MODEL', 'google/gemma-4-26b-a4b-it:free'),
     ],
 
     'unsplash' => [
